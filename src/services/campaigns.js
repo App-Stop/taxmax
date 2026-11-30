@@ -5,7 +5,10 @@ const endpoint = (id) => `/campaigns/${encodeURIComponent(id)}`;
 const request = (path, options) => apiRequest(path, { ...options, token: getStoredToken() });
 
 export function listCampaigns({ search = '', page = 1, limit = 20 } = {}) {
-  return request(`/campaigns?${new URLSearchParams({ search, page, limit })}`);
+  const params = new URLSearchParams({ page, limit });
+  const term = search?.trim();
+  if (term) params.set('search', term);
+  return request(`/campaigns?${params}`);
 }
 export const getCampaign = async (id) => (await request(endpoint(id))).data;
 export const createCampaign = async (body) => (await request('/campaigns', { method: 'POST', body })).data;

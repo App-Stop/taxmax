@@ -167,11 +167,24 @@ test('rejects missing/empty/non-PNG QR responses and prevents sending team token
   globalThis.fetch = () => { throw Error('Must not send a token to this origin'); };
   await assert.rejects(campaigns.fetchCampaignQr({ qrUrl: 'https://untrusted.example/qr.png' }), /invalid resource URL/);
 });
+test('unfiltered campaign requests omit empty, missing and whitespace-only search parameters', async () => {
+  globalThis.fetch = async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.has('search'), false);
+    assert.equal(params.get('page'), '1');
+    assert.equal(params.get('limit'), '20');
+    return success([]);
+  };
+  for (const options of [undefined, {}, { search: '' }, { search: ' \t\n ' }, { search: null }]) {
+    assert.deepEqual((await campaigns.listCampaigns(options)).data, []);
+  }
+});
+
 test('CRUD encodes IDs, includes the team token and sends only requested fields', async () => {
   localStorage.setItem('taxmax_token', 'team-token');
   const calls = [];
   globalThis.fetch = async (url, options) => { calls.push({ url, method: options.method, body: options.body }); assert.equal(options.headers.Authorization, 'Bearer team-token'); return success({ _id: 'c1' }); };
-  await campaigns.listCampaigns({ search: 'A & B', page: 2, limit: 20 });
+  await campaigns.listCampaigns({ search: '  A & B  ', page: 2, limit: 20 });
   await campaigns.createCampaign({ title: 'New', expiresAt: '2030-01-01T23:59:59.000Z' });
   await campaigns.getCampaign('id/with spaces');
   await campaigns.updateCampaign('c1', { title: 'Renamed' });
