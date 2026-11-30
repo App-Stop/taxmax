@@ -13,7 +13,6 @@ import {
 } from '../../services/documents';
 import {
   ensureOnboardingToken,
-  clearOnboarding,
   onboardingAuth,
   isExpiredSignup,
   EXPIRED_SIGNUP_MESSAGE,
@@ -104,7 +103,7 @@ function CtaArrow() {
 }
 
 // Signed-in customers add forms to their account; everyone else signs up with their first forms.
-export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocumentsAdded, onLogin }) {
+export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocumentsAdded, onLogin, campaignStatus }) {
   const [isCustomer] = useState(() => getAccountType(getStoredToken()) === 'customer');
   const [step, setStep] = useState(STEP.CHOOSE);
   const [formTypes, setFormTypes] = useState(FORM_TYPES);
@@ -140,12 +139,6 @@ export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocu
       active = false;
     };
   }, []);
-
-  // Every sign-up starts empty: an unfinished one from an earlier visit is dropped, so its
-  // forms are neither shown nor sent with this one.
-  useEffect(() => {
-    if (!isCustomer) clearOnboarding();
-  }, [isCustomer]);
 
   // Release the in-memory image previews when the flow closes.
   useEffect(() => () => previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)), []);
@@ -375,6 +368,7 @@ export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocu
 
         {/* Main Figma Card */}
         <div className="w-full bg-white rounded-[20px] drop-shadow-[0px_10px_50px_rgba(0,0,0,0.1)] overflow-hidden transition-all duration-300">
+          {campaignStatus === 'expired' && <p role="status" className="px-[24px] py-[12px] bg-[#eef7fa] text-[14px] text-[#444]">This offer has ended, but you can still sign up.</p>}
 
           {/* ==================== STEP 1: CHOOSE FORM TYPE (Node 67:407) ==================== */}
           {step === STEP.CHOOSE && (

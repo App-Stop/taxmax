@@ -4,6 +4,7 @@
 
 import { apiRequest, ApiError } from './api';
 import { getTokenType, startCustomerSession } from './auth';
+import { getCampaignToken, clearCampaignToken } from './campaignAttribution';
 
 const ONBOARDING_TOKEN_KEY = 'taxmax_onboarding_token';
 
@@ -22,12 +23,21 @@ export const clearOnboarding = () => localStorage.removeItem(ONBOARDING_TOKEN_KE
 export const onboardingAuth = (token) => ({ token, sessionToken: false });
 
 // Returns the stored onboarding token, starting a new sign-up only when there is none.
+let starting = null;
 export async function ensureOnboardingToken() {
   const existing = getOnboardingToken();
   if (existing) return existing;
-  const { data } = await apiRequest('/onboarding/start', { method: 'POST' });
-  localStorage.setItem(ONBOARDING_TOKEN_KEY, data.onboardingToken);
-  return data.onboardingToken;
+  if (!starting) {
+    starting = (async () => {
+      const campaignToken = getCampaignToken();
+      const { data } = await apiRequest('/onboarding/start', { method: 'POST', body: campaignToken ? { campaignToken } : {} });
+      if (!data?.onboardingToken) throw new ApiError('Sign-up could not be started. Please try again.');
+      localStorage.setItem(ONBOARDING_TOKEN_KEY, data.onboardingToken);
+      clearCampaignToken(campaignToken);
+      return data.onboardingToken;
+    })().finally(() => { starting = null; });
+  }
+  return starting;
 }
 
 // A 401 on a sign-up call is an expired or deleted draft: drop it so the next attempt starts fresh.

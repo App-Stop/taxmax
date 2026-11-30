@@ -9,22 +9,12 @@ import ClientsDirectoryView from './ClientsDirectoryView';
 import ClientDetailView from './ClientDetailView';
 import MessagesView from './MessagesView';
 import CampaignsView from './CampaignsView';
-import CampaignModal from './CampaignModal';
 import ActivityLogView from './ActivityLogView';
 import SettingsView from './SettingsView';
 import { Toast } from './ui';
-import {
-  INITIAL_CLIENTS,
-  INITIAL_CAMPAIGNS,
-  INITIAL_REFERRALS,
-  REFERENCE_DATE,
-  statusById,
-} from './adminData';
+import { statusById } from './adminData';
 import { getTeamMe } from '../../services/team';
 import useChatUnread from '../../hooks/useChatUnread';
-
-// Campaigns and referrals have no API yet; their dummy rows name these dummy clients.
-const CAMPAIGN_CLIENTS_BY_ID = Object.fromEntries(INITIAL_CLIENTS.map((c) => [c.id, c]));
 
 // `cursors`: see cursorPages.js. The queue's `range` is in days.
 const DEFAULT_QUEUE_FILTERS = { status: 'all', range: 30, query: '', page: 1, cursors: [null], sortDir: null };
@@ -52,8 +42,6 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
   const [activeChat, setActiveChat] = useState(null); // { id, name } of the open thread
   const [queueFilters, setQueueFilters] = useState(DEFAULT_QUEUE_FILTERS);
   const [clientFilters, setClientFilters] = useState(DEFAULT_CLIENT_FILTERS);
-  const [campaigns, setCampaigns] = useState(INITIAL_CAMPAIGNS);
-  const [campaignModal, setCampaignModal] = useState(null); // { mode: 'create' | 'edit' | 'view', id? }
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -102,18 +90,6 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
   // Actions. The API records status changes in the activity log itself.
   const updateStatus = (doc, status) => notify(`Status updated to ${statusById(status).label}`);
 
-  // Campaigns
-  const saveCampaign = (data) => {
-    if (data.id) {
-      setCampaigns((list) => list.map((c) => (c.id === data.id ? { ...c, ...data } : c)));
-      notify('Campaign updated');
-    } else {
-      setCampaigns((list) => [{ ...data, id: `cp${Date.now()}`, scans: 0, conversions: 0, createdAt: REFERENCE_DATE }, ...list]);
-      notify('Campaign created');
-    }
-    setCampaignModal(null);
-  };
-
   // Which nav item is highlighted for detail screens
   const navFor = (r) => {
     if (r.view === 'review') return r.back?.view === 'client' || r.back?.view === 'clients' ? 'clients' : 'queue';
@@ -123,7 +99,6 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
 
   const doc = route.view === 'review' ? route.doc : null;
   const showTopBar = !['review', 'client'].includes(route.view);
-  const modalCampaign = campaignModal?.id ? campaigns.find((c) => c.id === campaignModal.id) : null;
 
   return (
     <div
@@ -213,12 +188,7 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
 
         {route.view === 'campaigns' && (
           <CampaignsView
-            campaigns={campaigns}
-            referrals={INITIAL_REFERRALS}
-            clientsById={CAMPAIGN_CLIENTS_BY_ID}
-            onCreate={() => setCampaignModal({ mode: 'create' })}
-            onView={(id) => setCampaignModal({ mode: 'view', id })}
-            onEdit={(id) => setCampaignModal({ mode: 'edit', id })}
+            isAdmin={me?.role === 'admin'}
             onNotify={notify}
           />
         )}
@@ -229,17 +199,6 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
           <SettingsView isAdmin={isAdmin} currentUserId={userId} onNotify={notify} />
         )}
       </main>
-
-      {campaignModal && (
-        <CampaignModal
-          key={`${campaignModal.mode}-${campaignModal.id || 'new'}`}
-          mode={campaignModal.mode}
-          campaign={modalCampaign}
-          onClose={() => setCampaignModal(null)}
-          onSave={saveCampaign}
-          onNotify={notify}
-        />
-      )}
 
       <Toast message={toast} />
     </div>

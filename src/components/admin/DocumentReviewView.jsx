@@ -275,7 +275,7 @@ function AddFieldModal({ onClose, onConfirm }) {
   );
 }
 
-const fieldBox = 'bg-white border border-[#dcdcdc] border-solid flex flex-[1_0_0] items-center min-w-px p-[10px] rounded-[10px] font-medium leading-[normal] text-[14px] text-[#111]';
+const fieldBox = 'bg-white border border-[#dcdcdc] border-solid flex flex-[1_0_0] items-center min-w-0 p-[10px] rounded-[10px] font-medium leading-[normal] text-[14px] text-[#111]';
 
 export default function DocumentReviewView({
   doc,
@@ -734,9 +734,9 @@ export default function DocumentReviewView({
                       >
                         <div className="flex gap-[8px] items-center w-full">
                           {/* Field Label & Metadata */}
-                          <div className={`${fieldBox} w-[190px] shrink-0 flex-col !items-start gap-[2px]`}>
-                            <span className="truncate font-medium text-[13px] text-[#111]">{field.name}</span>
-                            <div className="flex items-center gap-[6px]">
+                          <div className={`${fieldBox} flex-col !items-start gap-[2px]`}>
+                            <span className="w-full whitespace-pre-wrap [overflow-wrap:anywhere] font-medium text-[13px] text-[#111]">{field.name}</span>
+                            <div className="flex flex-wrap items-center gap-[6px] min-w-0 max-w-full [overflow-wrap:anywhere]">
                               {field.confidence != null && (
                                 <span className="text-[10px] font-semibold px-[4px] py-[1px] rounded bg-[#f0f0f0] text-[#6a6a6a]">
                                   {Math.round(field.confidence)}%
@@ -778,8 +778,8 @@ export default function DocumentReviewView({
                               </button>
                             </div>
                           ) : (
-                            <div className={`${fieldBox} flex-[1_0_0] justify-between group`}>
-                              <span className="truncate font-semibold text-[14px]">{field.value || '—'}</span>
+                            <div className={`${fieldBox} justify-between gap-[6px] group`}>
+                              <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold text-[14px]">{field.value || '—'}</span>
                               {canEdit && isEditableStatus && (
                                 <button
                                   type="button"
@@ -788,7 +788,7 @@ export default function DocumentReviewView({
                                     setEditValue(field.value || '');
                                   }}
                                   title="Edit detail"
-                                  className="opacity-0 group-hover:opacity-100 text-[#0094c5] text-[12px] font-semibold hover:underline cursor-pointer transition-opacity"
+                                  className="shrink-0 opacity-0 group-hover:opacity-100 focus:opacity-100 text-[#0094c5] text-[12px] font-semibold hover:underline cursor-pointer transition-opacity"
                                 >
                                   Edit
                                 </button>

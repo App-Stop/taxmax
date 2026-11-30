@@ -1,190 +1,184 @@
 import { useState, useRef, useEffect } from 'react';
-import { Icon, Modal, ModalHeader, FieldLabel, TextField, PillButton, fieldBoxClass, primaryButton, secondaryButton } from './ui';
-import { slugify, randomSlug } from './adminData';
-import { campaignUrl, copyCampaignLink, campaignQrDataUrl } from '../../services/campaigns';
+import { Modal, ModalHeader, ListState, FieldLabel, fieldBoxClass, primaryButton, secondaryButton } from './ui';
+import useApiQuery from '../../hooks/useApiQuery';
+import { getCampaign, createCampaign, updateCampaign, deleteCampaign, campaignPayload, campaignErrorMessage, expiryDay, suggestedSlug,
+  copyCampaignLink, fetchCampaignQr, downloadCampaignQr, printCampaignQr } from '../../services/campaigns';
 
-const A = '/figma/admin';
+const longDate = (value) => value && Number.isFinite(Date.parse(value))
+  ? new Date(value).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : 'Unavailable';
 
-const longDate = (iso) =>
-  iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
-
-function downloadQrPng(name, image) {
-  const link = document.createElement('a');
-  link.href = image;
-  link.download = `${slugify(name)}-qr.png`;
-  link.click();
+function FormField({ name, label, error, children }) {
+  return <div className="flex flex-col gap-[8px] w-full"><FieldLabel htmlFor={`campaign-field-${name}`}>{label}</FieldLabel>{children}
+    {error && <p id={`campaign-${name}-error`} role="alert" className="text-[13px] text-[#b42318]">{error}</p>}</div>;
 }
 
-function printQr(title, image, url) {
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write('<!doctype html><html><head><title></title></head><body style="margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif"></body></html>');
-  doc.close();
-  doc.title = title;
-  const heading = doc.createElement('h2');
-  heading.textContent = title;
-  const img = doc.createElement('img');
-  img.width = 360;
-  img.height = 360;
-  img.alt = `QR code for ${title}`;
-  const caption = doc.createElement('p');
-  caption.textContent = url;
-  doc.body.append(heading, img, caption);
-  frame.contentWindow.onafterprint = () => frame.remove();
-  img.onload = () => {
-    frame.contentWindow.focus();
-    frame.contentWindow.print();
+function CampaignForm({ campaign, onSaved, onCancel, onBusy, onMissing }) {
+  const [values, setValues] = useState({ title: campaign?.title || '', slug: campaign?.slug || '', expiresAt: expiryDay(campaign?.expiresAt) });
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const change = (name, value) => { setValues((prev) => ({ ...prev, [name]: value })); setErrors((prev) => ({ ...prev, [name]: undefined })); setError(''); };
+  const submit = async (event) => {
+    event.preventDefault();
+    if (lock.current) return;
+    const checked = campaignPayload(values, campaign);
+    setErrors(checked.errors);
+    setError('');
+    if (Object.keys(checked.errors).length) return;
+    if (!Object.keys(checked.body).length) { setError('Change at least one field before saving.'); return; }
+    lock.current = true;
+    setBusy(true);
+    onBusy(true);
+    try {
+      const saved = campaign ? await updateCampaign(campaign._id, checked.body) : await createCampaign(checked.body);
+      if (!saved?._id || !saved.url) throw new Error('The server did not return the saved campaign. Refresh the list before trying again.');
+      onSaved(saved);
+    } catch (failure) {
+      if (failure.status === 404) { onMissing(); return; }
+      setError(campaignErrorMessage(failure));
+      const fields = {};
+      for (const field of Array.isArray(failure.fieldErrors) ? failure.fieldErrors : []) {
+        const name = field.path?.replace(/^body\./, '');
+        if (['title', 'slug', 'expiresAt'].includes(name)) fields[name] = field.message;
+      }
+      if (failure.status === 409) fields.slug = campaignErrorMessage(failure);
+      setErrors(fields);
+    } finally { lock.current = false; setBusy(false); onBusy(false); }
   };
-  img.onerror = () => frame.remove();
-  img.src = image;
-}
-
-function LinkRow({ slug, onRegenerate, onCopy }) {
-  return (
-    <div className="flex flex-col gap-[10px] items-start px-[16px] w-full">
-      <p className="font-normal leading-[normal] text-[14px] text-[#111] w-full">Campaign link</p>
-      <div className="flex flex-wrap sm:flex-nowrap gap-[10px] items-center w-full">
-        <div className={`${fieldBoxClass} flex-[1_0_0] min-w-[220px] justify-start`}>
-          <Icon src={`${A}/link-simple.svg`} size={20} />
-          <span className="flex-[1_0_0] min-w-px truncate">{campaignUrl(slug)}</span>
-          {onRegenerate && (
-            <button type="button" onClick={onRegenerate} aria-label="Generate a new link" className="shrink-0 cursor-pointer opacity-90 hover:opacity-100">
-              <Icon src={`${A}/arrow-clockwise.svg`} size={20} />
-            </button>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onCopy}
-          className="bg-[#0094c5] flex gap-[8px] items-center justify-center overflow-clip px-[16px] py-[10px] rounded-[100px] shrink-0 cursor-pointer hover:bg-[#0082ad] transition-colors"
-        >
-          <Icon src={`${A}/copy-link-white.svg`} size={20} />
-          <span className="font-bold leading-[normal] text-[14px] text-white whitespace-nowrap">Copy Link</span>
-        </button>
-      </div>
+  const input = (name, options = {}) => <input id={`campaign-field-${name}`} value={values[name]} onChange={(event) => change(name, event.target.value)}
+    aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `campaign-${name}-error` : undefined}
+    className={`${fieldBoxClass} outline-none focus:border-[#0094c5]`} {...options} />;
+  const slugChanged = campaign && values.slug.trim() !== campaign.slug;
+  return <form onSubmit={submit} noValidate className="flex flex-col gap-[20px] w-full">
+    <ModalHeader id="campaign-title" title={campaign ? 'Edit Campaign' : 'Create Campaign'} />
+    <fieldset disabled={busy} className="flex flex-col gap-[20px] px-[16px] w-full min-w-0">
+      <FormField name="title" label="Title" error={errors.title}>{input('title', { maxLength: 120, placeholder: 'e.g. Spring Promo 2027', autoFocus: true })}</FormField>
+      <FormField name="expiresAt" label="Expiration date (end of day, UTC)" error={errors.expiresAt}>{input('expiresAt', { type: 'date', min: new Date().toISOString().slice(0, 10) })}</FormField>
+      <FormField name="slug" label={campaign ? 'Campaign link slug' : 'Custom link slug (optional)'} error={errors.slug}>
+        {input('slug', { maxLength: 80, placeholder: suggestedSlug(values.title) || 'spring-promo-2027', autoCapitalize: 'none', spellCheck: false })}
+      </FormField>
+      {!campaign && <p className="text-[13px] text-[#6a6a6a] break-words">Suggested link path: /campaign/{values.slug || suggestedSlug(values.title) || 'your-campaign'}. Leave the custom link blank to generate it from the title. The final link and QR code appear after creation.</p>}
+      {campaign && <p className="text-[13px] text-[#6a6a6a] break-words">Current link: {campaign.url}. Changing the title keeps this link.</p>}
+      {slugChanged && <p role="status" className="text-[13px] text-[#9a6700]">New QR codes will use the new link. Old printed codes still work.</p>}
+      {error && <p role="alert" className="text-[14px] text-[#b42318]">{error}</p>}
+    </fieldset>
+    <div className="flex flex-wrap justify-end gap-[10px] p-[16px]">
+      <button type="button" disabled={busy} onClick={onCancel} className={secondaryButton}>Cancel</button>
+      <button type="submit" disabled={busy} className={primaryButton}>{busy ? 'Saving…' : campaign ? 'Save Changes' : 'Create Campaign'}</button>
     </div>
-  );
+  </form>;
 }
 
-function QrBlock({ title, slug }) {
-  const url = campaignUrl(slug);
-  const [qr, setQr] = useState(null);
+function QrBlock({ campaign, onMissing }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+  const [action, setAction] = useState('');
+  const [actionError, setActionError] = useState('');
+  const lock = useRef(false);
+  const key = `${campaign._id}:${campaign.qrUrl}:${campaign.updatedAt}:${attempt}`;
   useEffect(() => {
     let active = true;
-    campaignQrDataUrl(url).then(
-      (image) => { if (active) setQr({ url, image }); },
-      () => { if (active) setQr({ url, error: 'The QR code could not be generated. Reopen this campaign to try again.' }); },
-    );
-    return () => { active = false; };
-  }, [url]);
-  const image = qr?.url === url ? qr.image : null;
-  const error = qr?.url === url ? qr.error : null;
-  return (
-    <div className="flex flex-col sm:flex-row gap-[24px] items-start sm:items-center overflow-clip px-[16px] w-full">
-      <span className="relative block shrink-0 size-[196px]">
-        {image ? <img alt={`QR code for ${title}`} className="absolute block inset-0 max-w-none size-full" src={image} />
-          : <span role={error ? 'alert' : 'status'} className="flex size-full items-center p-[12px] text-[13px] text-[#444]">{error || 'Generating QR code…'}</span>}
-      </span>
-      <div className="flex flex-[1_0_0] flex-col gap-[12px] items-start min-w-px">
-        <p className="font-semibold leading-[normal] text-[16px] text-[#111]">Campaign QR code</p>
-        <p className="font-normal leading-[22px] text-[14px] text-[#444]">Scan to open the campaign link, or download the QR code to share in print.</p>
-        <div className="flex flex-wrap gap-[10px] items-center">
-          <PillButton tone="soft" icon={`${A}/download-simple.svg`} disabled={!image} onClick={() => downloadQrPng(title, image)}>Download PNG</PillButton>
-          <PillButton tone="soft" icon={`${A}/printer.svg`} disabled={!image} onClick={() => printQr(title, image, url)}>Print</PillButton>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DateField({ id, label, value, onChange }) {
-  const inputRef = useRef(null);
-  const open = () => {
-    try {
-      inputRef.current?.showPicker();
-    } catch {
-      inputRef.current?.focus();
-    }
+    let href;
+    fetchCampaignQr(campaign).then((blob) => {
+      if (!active) return;
+      href = URL.createObjectURL(blob);
+      setResult({ key, href });
+    }, (error) => {
+      if (active) setResult({ key, error });
+    });
+    return () => { active = false; if (href) URL.revokeObjectURL(href); };
+    // The key captures the saved QR URL and version; title/metrics don't affect the image.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const qr = result?.key === key ? result : null;
+  useEffect(() => { if (qr?.error?.status === 404) onMissing(); }, [qr?.error, onMissing]);
+  const run = async (name, operation) => {
+    if (lock.current) return;
+    lock.current = true;
+    setAction(name);
+    setActionError('');
+    try { await operation(campaign); }
+    catch (error) { if (error.status === 404) onMissing(); else setActionError(campaignErrorMessage(error)); }
+    finally { lock.current = false; setAction(''); }
   };
-  return (
-    <div className="flex flex-col gap-[10px] items-start w-full">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="relative w-full">
-        <button type="button" onClick={open} className={`${fieldBoxClass} cursor-pointer text-left`}>
-          <span className={`flex-[1_0_0] min-w-px ${value ? '' : 'font-normal text-[#848484]'}`}>{value ? longDate(value) : 'Select a date'}</span>
-          <Icon src={`${A}/calendar-dots.svg`} size={20} />
-        </button>
-        <input
-          ref={inputRef}
-          id={id}
-          type="date"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          tabIndex={-1}
-          aria-hidden
-          className="absolute inset-0 opacity-0 pointer-events-none"
-        />
-      </div>
+  return <div className="flex flex-col gap-[12px]">
+    <h3 className="font-semibold">Campaign QR code</h3>
+    {qr?.href ? <img src={qr.href} alt={`QR code for ${campaign.title}`} onError={() => setResult({ key, error: new Error('The QR image could not be displayed. Please try again.') })} className="size-[196px] self-center" />
+      : <ListState loading={!qr} error={qr?.error ? { message: campaignErrorMessage(qr.error) } : null} onRetry={() => setAttempt((prev) => prev + 1)} className="min-h-[140px]" />}
+    <div className="flex flex-wrap gap-[10px]">
+      <button type="button" disabled={!qr?.href || !!action} onClick={() => run('download', downloadCampaignQr)} className={secondaryButton}>{action === 'download' ? 'Downloading…' : 'Download PNG'}</button>
+      <button type="button" disabled={!qr?.href || !!action} onClick={() => run('print', printCampaignQr)} className={secondaryButton}>{action === 'print' ? 'Preparing…' : 'Print'}</button>
     </div>
-  );
+    {actionError && <p role="alert" className="text-[14px] text-[#b42318]">{actionError}</p>}
+  </div>;
 }
 
-// Create (87:3961), edit (87:4002) and view (87:4043) share one dialog.
-export default function CampaignModal({ mode: initialMode, campaign, onClose, onSave, onNotify }) {
+function CampaignDetails({ campaign, isAdmin, onEdit, onClose, onDeleted, onMissing, onBusy, onRefresh, onNotify }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const lock = useRef(false);
+  const remove = async () => {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    onBusy(true);
+    setError('');
+    try { await deleteCampaign(campaign._id); onDeleted(); }
+    catch (failure) { if (failure.status === 404) onMissing(); else setError(campaignErrorMessage(failure)); }
+    finally { lock.current = false; setBusy(false); onBusy(false); }
+  };
+  const copy = async () => onNotify(await copyCampaignLink(campaign.url) ? 'Link copied to clipboard' : 'Could not copy the link. Please copy the displayed URL manually.');
+  return <>
+    <ModalHeader id="campaign-title" title={<span className="break-all">{campaign.title}</span>} subtitle={`Expires: ${longDate(campaign.expiresAt)}`} />
+    <div className="flex flex-col gap-[20px] px-[16px] w-full">
+      {campaign.isExpired && <p role="status" className="text-[#b42318] text-[14px]">Expired — an admin can extend the expiration date to make this campaign live again.</p>}
+      <div className="grid grid-cols-3 gap-[10px] text-[13px]">{[['Visits', campaign.visits], ['Conversions', campaign.conversions], ['Conversion rate', `${campaign.conversionRate ?? 0}%`]].map(([label, value]) => <div key={label} className="bg-[#f5f5f5] p-[12px] rounded-[10px]"><p className="font-bold text-[20px]">{value ?? 0}</p><p>{label}</p></div>)}</div>
+      <div className="flex flex-col gap-[10px]"><p className="text-[14px] font-medium">Campaign link</p><p className="break-all select-all text-[14px]">{campaign.url || 'Link unavailable'}</p>
+        <button type="button" disabled={!campaign.url} onClick={copy} className={`${secondaryButton} self-start`}>Copy Link</button></div>
+      <QrBlock campaign={campaign} onMissing={onMissing} />
+      {confirm && isAdmin && <div className="flex flex-col gap-[12px] bg-red-50 p-[16px] rounded-[10px]">
+        <p className="text-[14px]">Delete this campaign? Its link and QR codes will stop attributing visits and sign-ups, and this link cannot be used again. Visitors can still sign up.</p>
+        <div className="flex flex-wrap gap-[12px]"><button type="button" disabled={busy} onClick={() => setConfirm(false)} className={secondaryButton}>Keep campaign</button>
+          <button type="button" disabled={busy} onClick={remove} className={`${primaryButton} !bg-[#b42318]`}>{busy ? 'Deleting…' : 'Confirm delete'}</button></div>
+      </div>}
+      {error && <p role="alert" className="text-[14px] text-[#b42318]">{error}</p>}
+    </div>
+    <div className="flex flex-wrap gap-[10px] justify-end p-[16px] w-full">
+      {isAdmin && <button type="button" disabled={busy} onClick={() => setConfirm(true)} className={`${secondaryButton} !text-[#b42318]`}>Delete</button>}
+      {isAdmin && <button type="button" disabled={busy} onClick={onEdit} className={secondaryButton}>Edit</button>}
+      <button type="button" disabled={busy} onClick={onRefresh} className={secondaryButton}>Refresh</button>
+      <button type="button" disabled={busy} onClick={onClose} className={primaryButton}>Done</button>
+    </div>
+  </>;
+}
+
+export default function CampaignModal({ mode: initialMode, campaignId, isAdmin, onClose, onSaved, onDeleted, onMissing, onNotify }) {
   const [mode, setMode] = useState(initialMode);
-  const [title, setTitle] = useState(campaign?.title || '');
-  const [expiresAt, setExpiresAt] = useState(campaign?.expiresAt || '');
-  const [slug, setSlug] = useState(campaign?.slug || '');
-  const [slugTouched, setSlugTouched] = useState(Boolean(campaign));
-  const currentSlug = slugTouched ? slug : slugify(title || 'new-campaign');
-
-  const copy = async () => onNotify((await copyCampaignLink(currentSlug)) ? 'Link copied to clipboard' : 'Could not copy the link');
-  const regenerate = () => {
-    setSlug(randomSlug(title || 'campaign'));
-    setSlugTouched(true);
+  const [activeId, setActiveId] = useState(campaignId);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const detail = useApiQuery(`campaign:${activeId || 'new'}`, () => activeId ? getCampaign(activeId) : Promise.resolve(null));
+  const campaign = saved || detail.data;
+  const close = () => { if (!busy) onClose(); };
+  const missing = detail.error?.status === 404;
+  useEffect(() => { if (missing) onMissing(); }, [missing, onMissing]);
+  const save = (value) => {
+    setSaved(value);
+    setActiveId(value._id);
+    setMode('view');
+    onSaved();
+    onNotify(activeId ? 'Campaign updated' : 'Campaign created');
   };
-
-  const submit = (e) => {
-    e.preventDefault();
-    if (!title.trim() || !expiresAt) return;
-    onSave({ ...campaign, title: title.trim(), expiresAt, slug: currentSlug });
-  };
-
-  if (mode === 'view') {
-    return (
-      <Modal width={580} onClose={onClose} labelledBy="campaign-title">
-        <ModalHeader id="campaign-title" title={campaign.title} subtitle={`Valid till: ${longDate(campaign.expiresAt)}`} />
-        <LinkRow slug={campaign.slug} onCopy={copy} />
-        <QrBlock title={campaign.title} slug={campaign.slug} />
-        <div className="flex gap-[10px] items-center justify-end p-[16px] w-full">
-          <button type="button" onClick={() => setMode('edit')} className={secondaryButton}>Edit</button>
-          <button type="button" onClick={onClose} className={primaryButton}>Done</button>
-        </div>
-      </Modal>
-    );
-  }
-
-  const isEdit = mode === 'edit';
-  return (
-    <Modal width={580} onClose={onClose} labelledBy="campaign-form-title">
-      <form onSubmit={submit} className="flex flex-col gap-[20px] items-start w-full">
-        <ModalHeader id="campaign-form-title" title={isEdit ? 'Edit Campaign' : 'Create Campaign'} />
-        <div className="flex flex-col gap-[20px] items-start px-[16px] w-full">
-          <TextField id="campaign-name" label="Title" value={title} onChange={setTitle} placeholder="e.g. Fall Seminar 2026" required />
-          <DateField id="campaign-expiry" label="Expiration date" value={expiresAt} onChange={setExpiresAt} />
-        </div>
-        <LinkRow slug={currentSlug} onRegenerate={regenerate} onCopy={copy} />
-        <QrBlock title={title || 'Campaign'} slug={currentSlug} />
-        <div className="flex gap-[10px] items-center justify-end p-[16px] w-full">
-          <button type="button" onClick={onClose} className={secondaryButton}>Cancel</button>
-          <button type="submit" disabled={!title.trim() || !expiresAt} className={primaryButton}>
-            {isEdit ? 'Save Changes' : 'Create Campaign'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
+  const form = isAdmin && (mode === 'create' || mode === 'edit');
+  const ready = saved || !activeId || (!detail.loading && !detail.error && campaign);
+  return <Modal width={660} onClose={close} labelledBy="campaign-title">
+    {!ready ? <><ModalHeader id="campaign-title" title="Campaign" /><ListState loading={detail.loading} error={detail.error ? { message: campaignErrorMessage(detail.error) } : null} onRetry={detail.reload} />
+      <button type="button" onClick={close} className={`${secondaryButton} m-[16px] self-end`}>Close</button></>
+      : form ? <CampaignForm key={`${campaign?._id || 'new'}:${campaign?.updatedAt || ''}`} campaign={campaign} onSaved={save} onCancel={close} onBusy={setBusy} onMissing={onMissing} />
+        : campaign ? <CampaignDetails campaign={campaign} isAdmin={isAdmin} onEdit={() => setMode('edit')} onClose={close} onDeleted={onDeleted} onMissing={onMissing} onBusy={setBusy}
+          onRefresh={() => { setSaved(null); detail.reload(); }} onNotify={onNotify} />
+          : <><ModalHeader id="campaign-title" title="Campaign" /><p role="alert" className="px-[16px]">The campaign could not be loaded.</p><button type="button" onClick={close} className={`${secondaryButton} m-[16px]`}>Close</button></>}
+  </Modal>;
 }

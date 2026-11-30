@@ -13,12 +13,29 @@ The customer profile reads `GET /users/me` and saves personal information throug
 `PATCH /users/me`. Photos use the backend's presigned storage upload and profile
 picture removal endpoints. SSNs are displayed and cached using only their last four digits.
 
-Campaign QR codes encode the same URL shown by Copy Link, Download PNG, and Print:
-`https://<deployed-site>/?campaign=<slug>`. Campaign visits open the public TaxMax
-landing page, including for signed-in visitors. Set `VITE_PUBLIC_SITE_URL` before
-building if the public website uses a different host from the admin portal.
-The backend currently has no campaign or referral API; campaign records and
-statistics still use the existing frontend data.
+Campaigns use the team-authenticated `/campaigns` API for paginated search, detail,
+creation, editing and deletion. Only the `role` from `/team/me` grants admin actions.
+The dashboard displays visits, verified conversions, rates and expiration. Demo
+campaign/referral statistics have been removed from this screen; the guide does
+not define a referral API.
+
+Share links are always the API's `url`. QR preview, download and print fetch the
+API's `qrUrl` with the team Bearer token; blob URLs are released after use. New
+dates are sent at 23:59:59 UTC. Editing a title preserves the existing slug, and
+slug changes warn that old printed QR codes still work.
+
+Campaign redirects can land at `/onboarding` or the website root. The frontend
+stores `campaignToken` in session storage, removes campaign parameters from the
+address bar, and passes the token to `/onboarding/start` only when starting a new
+draft. Failed starts retain attribution for retry; successful starts clear it.
+Existing drafts are reused, and concurrent start calls share one request.
+Expired/deleted campaigns do not prevent signup.
+
+Before printing production QR codes, the backend deployment needs its permanent
+public `APP_URL` and a `FRONTEND_ONBOARDING_URL` pointing to the deployed frontend,
+such as `https://<frontend-domain>/onboarding`. Configure hosting to serve
+`index.html` for `/onboarding`. The production domains must be confirmed by the
+deployment owner; the frontend does not construct campaign URLs.
 
 ## React Compiler
 

@@ -20,6 +20,10 @@ import AuthScreen from './components/auth/AuthScreen';
 import { getAccountType, getStoredToken, clearSession, logout, refreshCustomerProfile } from './services/auth';
 import { setUnauthorizedHandler } from './services/api';
 import { disconnectChat } from './services/chatSocket';
+import { captureCampaignArrival } from './services/campaignAttribution';
+
+// Read once before rendering: StrictMode must not consume the query twice.
+const campaignArrival = captureCampaignArrival();
 
 // Team members (admin and staff) use the admin portal; everyone else the customer dashboard.
 const dashboardViewFor = (accountType) => (accountType === 'team' ? 'admin' : 'dashboard');
@@ -48,7 +52,7 @@ export default function App() {
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   // 'landing' | 'login' | 'dashboard' | 'admin'
   const [currentView, setCurrentView] = useState(() =>
-    new URLSearchParams(window.location.search).has('campaign') ? 'landing'
+    campaignArrival.arrived || window.location.pathname.replace(/\/+$/, '') === '/onboarding' ? 'landing'
       : session?.user ? dashboardViewFor(session.accountType) : 'landing',
   );
   const [user, setUser] = useState(session?.user ?? null);
@@ -111,6 +115,7 @@ export default function App() {
       onSignedUp={handleSignedUp}
       onDocumentsAdded={() => setDocumentsVersion((v) => v + 1)}
       onLogin={handleLoginFromUpload}
+      campaignStatus={campaignArrival.status}
     />
   );
 
@@ -168,6 +173,7 @@ export default function App() {
       />
 
       <main className="w-full">
+        {campaignArrival.status === 'expired' && <p role="status" className="mx-auto max-w-7xl px-[24px] py-[16px] text-[14px] text-white bg-[#123248]">This offer has ended, but you can still sign up.</p>}
         {/* 2. Hero Section */}
         <Hero onOpenUpload={handleOpenUpload} />
 

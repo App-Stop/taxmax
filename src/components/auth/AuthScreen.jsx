@@ -23,7 +23,17 @@ export default function AuthScreen({ onAuthenticated, onBackToHome }) {
     >
       {isDesktop && step === 'email' && <LoginShowcase />}
 
-      <div className="flex-1 min-w-0 flex items-center justify-center p-[16px]">
+      <div className="flex-1 min-w-0 flex flex-col gap-[24px] items-center justify-center p-[16px]">
+        <button
+          type="button"
+          onClick={onBackToHome}
+          className="flex items-center gap-[8px] w-[500px] max-w-full rounded-[4px] text-[14px] font-semibold text-[#0094c5] cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0094c5]"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m12 19-7-7 7-7M5 12h14" />
+          </svg>
+          Back to home
+        </button>
         {step === 'email' ? (
           <EmailLoginCard
             initialEmail={email}
