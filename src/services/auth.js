@@ -4,6 +4,7 @@
 // and the verify response's `accountType` says which kind of account it is.
 
 import { apiRequest, ApiError } from './api';
+import { getCampaignToken, clearCampaignToken } from './campaignAttribution';
 
 const TOKEN_KEY = 'taxmax_token';
 const USER_KEY = 'taxmax_user';
@@ -51,11 +52,13 @@ export async function sendCode(email) {
 }
 
 export async function verifyCode(email, code) {
+  // The same endpoint verifies new email signups. Existing accounts ignore attribution.
+  const campaignToken = getCampaignToken();
   let data;
   try {
     ({ data } = await apiRequest('/auth/otp/verify', {
       method: 'POST',
-      body: { identifier: email.trim(), code },
+      body: { identifier: email.trim(), code, ...(campaignToken ? { campaignToken } : {}) },
     }));
   } catch (err) {
     // 401 covers a wrong, expired or used code (and unknown accounts, deliberately).
@@ -68,6 +71,7 @@ export async function verifyCode(email, code) {
   const { token, accountType } = data;
   const user = accountType === 'team' ? toTeamUser(data.member) : toCustomerProfile(data.user);
   saveSession(token, user);
+  clearCampaignToken(campaignToken);
   return { token, user, accountType };
 }
 

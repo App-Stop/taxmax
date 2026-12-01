@@ -26,10 +26,15 @@ slug changes warn that old printed QR codes still work.
 
 Campaign redirects can land at `/onboarding` or the website root. The frontend
 stores `campaignToken` in session storage, removes campaign parameters from the
-address bar, and passes the token to `/onboarding/start` only when starting a new
-draft. Failed starts retain attribution for retry; successful starts clear it.
-Existing drafts are reused, and concurrent start calls share one request.
-Expired/deleted campaigns do not prevent signup.
+address bar, and passes the token to `/onboarding/start` when starting a new
+draft. Attribution is retained until successful verification and sent to both
+`/auth/otp/verify` (email signup through the login screen) and `/onboarding/verify`
+(including resumed drafts). Failed requests retain it for retry. Existing drafts
+are reused, and concurrent start calls share one request. The backend keeps any
+campaign already attached to a draft, otherwise it uses the verification token.
+Expired/deleted campaigns do not prevent signup. A conversion is counted once
+when a new customer verifies their account; existing customer and team logins
+do not count as conversions.
 
 Before printing production QR codes, the backend deployment needs its permanent
 public `APP_URL` and a `FRONTEND_ONBOARDING_URL` pointing to the deployed frontend,

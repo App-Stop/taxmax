@@ -33,7 +33,7 @@ export async function ensureOnboardingToken() {
       const { data } = await apiRequest('/onboarding/start', { method: 'POST', body: campaignToken ? { campaignToken } : {} });
       if (!data?.onboardingToken) throw new ApiError('Sign-up could not be started. Please try again.');
       localStorage.setItem(ONBOARDING_TOKEN_KEY, data.onboardingToken);
-      clearCampaignToken(campaignToken);
+      // Keep attribution until verification, including a switch to email signup.
       return data.onboardingToken;
     })().finally(() => { starting = null; });
   }
@@ -89,9 +89,12 @@ export async function resendSignupCode() {
 
 // Finishes sign-up and signs the customer in. Returns { token, user, accountType }.
 export async function verifySignup(code) {
+  // Resumed drafts may predate the campaign visit. The server keeps any campaign
+  // already attached to the draft and uses this token only as a fallback.
+  const campaignToken = getCampaignToken();
   let data;
   try {
-    ({ data } = await call('/onboarding/verify', { code }));
+    ({ data } = await call('/onboarding/verify', { code, ...(campaignToken ? { campaignToken } : {}) }));
   } catch (err) {
     // Both a wrong code and an expired sign-up are 401s; only the token rejection mentions the token.
     if (err instanceof ApiError && err.status === 401) {
@@ -101,5 +104,7 @@ export async function verifySignup(code) {
     throw err;
   }
   clearOnboarding();
-  return startCustomerSession(data);
+  const session = startCustomerSession(data);
+  clearCampaignToken(campaignToken);
+  return session;
 }

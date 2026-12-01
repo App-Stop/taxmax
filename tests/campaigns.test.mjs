@@ -2,7 +2,7 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-let server, campaigns, attribution, onboarding, api;
+let server, campaigns, attribution, onboarding, auth, api;
 const memoryStorage = () => {
   const values = new Map();
   return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: (key) => values.delete(key), clear: () => values.clear() };
@@ -21,6 +21,7 @@ before(async () => {
   campaigns = await server.ssrLoadModule('/src/services/campaigns.js');
   attribution = await server.ssrLoadModule('/src/services/campaignAttribution.js');
   onboarding = await server.ssrLoadModule('/src/services/onboarding.js');
+  auth = await server.ssrLoadModule('/src/services/auth.js');
   api = await server.ssrLoadModule('/src/services/api.js');
 });
 after(async () => { globalThis.fetch = originalFetch; await server?.close(); });
@@ -92,14 +93,14 @@ test('attribution still works in memory if session storage is blocked', () => {
     assert.equal(attribution.getCampaignToken(), null);
   } finally { globalThis.sessionStorage = savedStorage; }
 });
-test('new starts send attribution once and concurrent starts share one request', async () => {
+test('new starts send attribution and concurrent starts share one request, retaining it until verification', async () => {
   const token = jwt('onboarding');
   sessionStorage.setItem('campaignToken', 'campaign-token');
   const bodies = [];
   globalThis.fetch = async (url, options) => { bodies.push(JSON.parse(options.body)); return success({ onboardingToken: token }); };
   assert.deepEqual(await Promise.all([onboarding.ensureOnboardingToken(), onboarding.ensureOnboardingToken()]), [token, token]);
   assert.deepEqual(bodies, [{ campaignToken: 'campaign-token' }]);
-  assert.equal(attribution.getCampaignToken(), null);
+  assert.equal(attribution.getCampaignToken(), 'campaign-token');
   assert.equal(await onboarding.ensureOnboardingToken(), token);
   assert.equal(bodies.length, 1);
 });
@@ -117,7 +118,7 @@ test('failed starts retain attribution and permit a successful retry', async () 
   assert.equal(attribution.getCampaignToken(), 'retry-token');
   globalThis.fetch = async (url, options) => { assert.deepEqual(JSON.parse(options.body), { campaignToken: 'retry-token' }); return success({ onboardingToken: jwt('onboarding') }); };
   await onboarding.ensureOnboardingToken();
-  assert.equal(attribution.getCampaignToken(), null);
+  assert.equal(attribution.getCampaignToken(), 'retry-token');
 });
 test('a tokenless start sends an empty body; backend-ignored invalid tokens do not block signup', async () => {
   const bodies = [];
@@ -127,7 +128,111 @@ test('a tokenless start sends an empty body; backend-ignored invalid tokens do n
   sessionStorage.setItem('campaignToken', 'invalid-or-expired');
   await onboarding.ensureOnboardingToken();
   assert.deepEqual(bodies, [{}, { campaignToken: 'invalid-or-expired' }]);
+  assert.equal(attribution.getCampaignToken(), 'invalid-or-expired');
+});
+
+const customerData = { token: jwt('customer'), accountType: 'customer', user: { _id: 'customer-1', email: 'new@example.test' }, isNewAccount: true };
+
+test('email OTP verification sends campaign attribution and clears it after success', async () => {
+  window.location.search = '?campaignToken=email-campaign';
+  attribution.captureCampaignArrival();
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ path: new URL(url).pathname, body: JSON.parse(options.body) });
+    return success(customerData);
+  };
+  await auth.sendCode(' new@example.test ');
+  const result = await auth.verifyCode(' new@example.test ', '123456');
+  assert.deepEqual(calls, [
+    { path: '/auth/otp/request', body: { identifier: 'new@example.test' } },
+    { path: '/auth/otp/verify', body: { identifier: 'new@example.test', code: '123456', campaignToken: 'email-campaign' } },
+  ]);
+  assert.equal(result.accountType, 'customer');
+  assert.equal(localStorage.getItem('taxmax_token'), customerData.token);
   assert.equal(attribution.getCampaignToken(), null);
+});
+
+test('switching from an uncompleted document draft to email signup retains attribution', async () => {
+  sessionStorage.setItem('campaignToken', 'switch-campaign');
+  globalThis.fetch = async () => success({ onboardingToken: jwt('onboarding') });
+  await onboarding.ensureOnboardingToken();
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/auth/otp/verify');
+    assert.equal(JSON.parse(options.body).campaignToken, 'switch-campaign');
+    return success(customerData);
+  };
+  await auth.verifyCode('new@example.test', '123456');
+  assert.equal(attribution.getCampaignToken(), null);
+});
+
+test('verification of a resumed onboarding draft sends newly arrived attribution without restarting it', async () => {
+  localStorage.setItem('taxmax_onboarding_token', jwt('onboarding'));
+  sessionStorage.setItem('campaignToken', 'resumed-campaign');
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/onboarding/verify');
+    assert.equal(options.headers.Authorization, `Bearer ${jwt('onboarding')}`);
+    assert.deepEqual(JSON.parse(options.body), { code: '123456', campaignToken: 'resumed-campaign' });
+    return success(customerData);
+  };
+  await onboarding.ensureOnboardingToken();
+  await onboarding.verifySignup('123456');
+  assert.equal(onboarding.getOnboardingToken(), null);
+  assert.equal(attribution.getCampaignToken(), null);
+});
+
+test('verification failures retain attribution for retry in both signup paths', async () => {
+  const verify = [() => auth.verifyCode('new@example.test', '123456'), () => onboarding.verifySignup('123456')];
+  for (const run of verify) {
+    for (const status of [401, 429, 500]) {
+      sessionStorage.setItem('campaignToken', 'retry-verification');
+      globalThis.fetch = async () => Response.json({ success: false, message: 'Invalid or expired code' }, { status });
+      await assert.rejects(run(), (error) => error.status === status);
+      assert.equal(attribution.getCampaignToken(), 'retry-verification');
+    }
+    globalThis.fetch = async (url, options) => {
+      assert.equal(JSON.parse(options.body).campaignToken, 'retry-verification');
+      return success(customerData);
+    };
+    await run();
+    assert.equal(attribution.getCampaignToken(), null);
+  }
+});
+
+test('direct verification omits campaignToken in both signup paths', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(Object.hasOwn(JSON.parse(options.body), 'campaignToken'), false);
+    return success(customerData);
+  };
+  await auth.verifyCode('new@example.test', '123456');
+  await onboarding.verifySignup('123456');
+});
+
+test('successful verification clears ignored attribution for existing customers and team logins', async () => {
+  for (const data of [
+    { ...customerData, isNewAccount: false },
+    { token: jwt('team'), accountType: 'team', member: { _id: 'team-1', email: 'team@example.test', role: 'admin' } },
+  ]) {
+    sessionStorage.setItem('campaignToken', 'ignored-by-backend');
+    globalThis.fetch = async () => success(data);
+    const result = await auth.verifyCode('login@example.test', '123456');
+    assert.equal(result.accountType, data.accountType);
+    assert.equal(attribution.getCampaignToken(), null);
+  }
+});
+
+test('a newer campaign arriving during verification is preserved in both signup paths', async () => {
+  for (const run of [() => auth.verifyCode('new@example.test', '123456'), () => onboarding.verifySignup('123456')]) {
+    window.location.search = '?campaignToken=first-campaign';
+    attribution.captureCampaignArrival();
+    globalThis.fetch = async (url, options) => {
+      assert.equal(JSON.parse(options.body).campaignToken, 'first-campaign');
+      window.location.search = '?campaignToken=newer-campaign';
+      attribution.captureCampaignArrival();
+      return success(customerData);
+    };
+    await run();
+    assert.equal(attribution.getCampaignToken(), 'newer-campaign');
+  }
 });
 test('a newer campaign arriving during a pending start is not discarded', async () => {
   sessionStorage.setItem('campaignToken', 'first');
