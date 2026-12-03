@@ -185,7 +185,6 @@ export default function ClientDashboard({ user, onUserUpdated, documentsVersion 
         <DocumentViewModal
           documents={documents}
           docId={viewedDocId}
-          onSelectDocument={setViewedDocId}
           onChanged={dashboardQuery.reload}
           onDeleted={handleDocumentDeleted}
           onClose={closeDocument}

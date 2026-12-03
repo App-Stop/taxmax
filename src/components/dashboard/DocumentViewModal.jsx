@@ -14,8 +14,6 @@ import {
 } from '../../services/documents';
 
 const imgFiles = "/figma/dashboard/files-16-view.svg";
-const imgCaretDown = "/figma/dashboard/caret-down.svg";
-const imgCheck = "/figma/dashboard/check.svg";
 const imgZoomOut = "/figma/dashboard/zoom-out.svg";
 const imgZoomIn = "/figma/dashboard/zoom-in.svg";
 const imgArrowsOut = "/figma/dashboard/arrows-out.svg";
@@ -71,9 +69,9 @@ function Notice({ tone, title, children }) {
   );
 }
 
-// View Document Modal (Node 71:2525) with the Document Options dropdown (Node 71:2447).
+// View Document Modal (Node 71:2525).
 // `documents` are the dashboard's list rows; the open document is loaded in full here.
-export default function DocumentViewModal({ documents, docId, onSelectDocument, onChanged, onDeleted, onClose }) {
+export default function DocumentViewModal({ documents, docId, onChanged, onDeleted, onClose }) {
   const listDoc = documents.find((d) => d.id === docId);
   const [detail, setDetail] = useState(null); // full API document
   const [loadError, setLoadError] = useState('');
@@ -84,7 +82,6 @@ export default function DocumentViewModal({ documents, docId, onSelectDocument, 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [pageIndex, setPageIndex] = useState(0);
-  const [optionsOpen, setOptionsOpen] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const previewRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -158,15 +155,6 @@ export default function DocumentViewModal({ documents, docId, onSelectDocument, 
 
   const savePages = (next) => mutate((id) => updatePages(id, next.map((p) => p.key)));
 
-  const selectDocument = (id) => {
-    onSelectDocument(id);
-    setOptionsOpen(false);
-    setPageIndex(0);
-    setZoom(1);
-    setActionError('');
-    setConfirmDelete(false);
-  };
-
   const removePage = async (index) => {
     if (await savePages(pages.filter((_, i) => i !== index))) {
       setPageIndex((cur) => Math.max(0, cur > index || cur === pages.length - 1 ? cur - 1 : cur));
@@ -228,51 +216,16 @@ export default function DocumentViewModal({ documents, docId, onSelectDocument, 
         onClick={(e) => e.stopPropagation()}
         data-node-id="71:2525"
       >
-        {/* Document switcher (Node 71:2526) */}
-        <div className="relative shrink-0 w-full z-10">
-          <button
-            type="button"
-            onClick={() => setOptionsOpen(!optionsOpen)}
-            aria-haspopup="listbox"
-            aria-expanded={optionsOpen}
-            className="bg-[#f5f5f5] cursor-pointer flex gap-[16px] h-[72px] items-center p-[16px] rounded-[20px] w-full"
-            data-node-id="71:2526"
-          >
-            <DocumentThumb doc={doc} className="size-[40px]" />
-            <div className="flex flex-[1_0_0] flex-col gap-[4px] items-start justify-center min-w-px">
-              <p className="font-semibold leading-[normal] text-[14px] text-[#111] text-left w-full">{doc.name}</p>
-              <DocumentStatus status={doc.status} icon={statusIcon} />
-            </div>
-            <div className={`relative shrink-0 size-[16px] transition-transform ${optionsOpen ? 'rotate-180' : ''}`}>
-              <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgCaretDown} />
-            </div>
-          </button>
-
-          {optionsOpen && (
-            <div className="absolute left-0 top-[calc(100%+8px)] bg-white flex flex-col items-start overflow-clip p-[4px] rounded-[24px] shadow-[0px_0px_40px_0px_rgba(0,0,0,0.16)] w-full max-h-[300px] overflow-y-auto" role="listbox" data-node-id="71:2447">
-              {documents.map((option) => {
-                const selected = option.id === docId;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => selectDocument(option.id)}
-                    className={`flex gap-[8px] items-center p-[14px] rounded-[20px] shrink-0 w-full cursor-pointer transition-colors ${selected ? 'bg-[rgba(0,148,197,0.1)]' : 'hover:bg-[#f5f5f5]'}`}
-                  >
-                    <DocumentThumb doc={option} className="size-[30px]" />
-                    <p className="flex-[1_0_0] font-medium leading-[20px] min-w-px text-[14px] text-[#111] text-left">{option.name}</p>
-                    {selected && (
-                      <div className="relative shrink-0 size-[16px]">
-                        <img alt="" className="absolute block inset-0 max-w-none size-full" src={imgCheck} />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        {/* Document header (Node 71:2526) */}
+        <div
+          className="bg-[#f5f5f5] flex gap-[16px] h-[72px] shrink-0 items-center p-[16px] rounded-[20px] w-full"
+          data-node-id="71:2526"
+        >
+          <DocumentThumb doc={doc} className="size-[40px]" />
+          <div className="flex flex-[1_0_0] flex-col gap-[4px] items-start justify-center min-w-px">
+            <p className="font-semibold leading-[normal] text-[14px] text-[#111] text-left w-full">{doc.name}</p>
+            <DocumentStatus status={doc.status} icon={statusIcon} />
+          </div>
         </div>
 
         <div className="flex flex-col gap-[10px] items-start min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin] w-full" data-node-id="71:2534">
