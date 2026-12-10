@@ -48,7 +48,6 @@ const EMPTY_DETAILS = {
   ssn: '',
   dob: '',
   maritalStatus: 'single',
-  hasDependents: 'No',
 };
 
 // API field name (from a 422's `body.<name>` path) -> details form field.
@@ -103,8 +102,11 @@ function CtaArrow() {
 }
 
 // Signed-in customers add forms to their account; everyone else signs up with their first forms.
-export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocumentsAdded, onLogin, campaignStatus }) {
-  const [isCustomer] = useState(() => getAccountType(getStoredToken()) === 'customer');
+// `isCustomer` comes from the app's session, not from re-reading the token here: a token that has
+// just expired (or a skewed device clock) must not drop a signed-in customer into sign-up. Their
+// upload goes out with the session token, and a rejected session sends them to log in again.
+export default function DocumentUploadFlow({ isOpen, isCustomer: isCustomerProp, onClose, onSignedUp, onDocumentsAdded, onLogin, campaignStatus }) {
+  const [isCustomer] = useState(() => isCustomerProp ?? getAccountType(getStoredToken()) === 'customer');
   const [step, setStep] = useState(STEP.CHOOSE);
   const [formTypes, setFormTypes] = useState(FORM_TYPES);
   const [selectedType, setSelectedType] = useState('w2');
@@ -893,20 +895,6 @@ export default function DocumentUploadFlow({ isOpen, onClose, onSignedUp, onDocu
                       <option value="single">Single</option>
                       <option value="married">Married</option>
                       <option value="divorced">Divorced</option>
-                    </select>
-                    <SelectChevron />
-                  </div>
-                </Field>
-
-                <Field label="Dependents" error={fieldErrors.hasDependents}>
-                  <div className="relative w-full">
-                    <select
-                      value={details.hasDependents}
-                      onChange={(e) => updateDetail('hasDependents', e.target.value)}
-                      className={`${inputClass} border-[#dcdcdc] appearance-none pr-10 cursor-pointer`}
-                    >
-                      <option value="No">No</option>
-                      <option value="Yes">Yes</option>
                     </select>
                     <SelectChevron />
                   </div>

@@ -69,7 +69,6 @@ export async function submitDetails(details) {
       ssn: details.ssn.trim(),
       dob: toApiDate(details.dob),
       maritalStatus: details.maritalStatus,
-      hasDependents: details.hasDependents,
     });
     return data;
   } catch (err) {

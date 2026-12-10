@@ -34,7 +34,6 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess, onOpenUplo
           phone: '(612) 213 231421',
           address: 'Park Avenue, 234, Str, Texas, US',
           status: 'Single',
-          dependents: 'No',
           filingId: 'TM-849204',
           estimatedRefund: {
             total: '$5,213.23',

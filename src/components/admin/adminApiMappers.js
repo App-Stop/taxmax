@@ -70,7 +70,6 @@ export function mapClient(user) {
     dob: user.dob ?? null,
     // The customer app shows marital status as "Filing Status" too.
     filingStatus: capitalize(user.maritalStatus),
-    hasDependents: user.hasDependents ?? null,
     assignedTo: user.assignedTo || [],
     isActive: user.isActive ?? true,
     createdAt: localDay(user.createdAt),

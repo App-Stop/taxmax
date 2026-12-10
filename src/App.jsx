@@ -111,6 +111,7 @@ export default function App() {
   const uploadFlow = isUploadOpen && (
     <DocumentUploadFlow
       isOpen
+      isCustomer={user?.accountType === 'customer'}
       onClose={() => setIsUploadOpen(false)}
       onSignedUp={handleSignedUp}
       onDocumentsAdded={() => setDocumentsVersion((v) => v + 1)}

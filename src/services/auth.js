@@ -166,7 +166,6 @@ function toCustomerProfile(user) {
     address: user.address,
     ssn: user.ssnLast4 ? `***-**-${user.ssnLast4}` : null,
     status: capitalize(user.maritalStatus),
-    dependents: user.hasDependents == null ? null : user.hasDependents ? 'Yes' : 'No',
     accountCreatedDate: user.createdAt,
     assignedTo: user.assignedTo,
     preparer: preparerOf(user.assignedTo),

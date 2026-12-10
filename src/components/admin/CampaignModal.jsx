@@ -164,8 +164,11 @@ export default function CampaignModal({ mode: initialMode, campaignId, isAdmin, 
   const close = () => { if (!busy) onClose(); };
   const missing = detail.error?.status === 404;
   useEffect(() => { if (missing) onMissing(); }, [missing, onMissing]);
+  // The save response can leave out the QR link (an update does), so then show the campaign as
+  // the server returns it instead; otherwise the QR code disappears after saving.
   const save = (value) => {
-    setSaved(value);
+    setSaved(value.qrUrl ? value : null);
+    if (!value.qrUrl && value._id === activeId) detail.reload();
     setActiveId(value._id);
     setMode('view');
     onSaved();
