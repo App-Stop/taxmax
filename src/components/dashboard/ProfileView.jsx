@@ -18,11 +18,30 @@ const formatPhone = (phone) => {
   return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
 };
 
+// The API sends dates as MM/DD/YYYY (or ISO); the date input needs YYYY-MM-DD.
+const toInputDate = (value) => {
+  if (!value) return '';
+  const us = String(value).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (us) return `${us[3]}-${us[1]}-${us[2]}`;
+  const iso = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? `${iso[1]}-${iso[2]}-${iso[3]}` : '';
+};
+
+// YYYY-MM-DD (date input) -> MM/DD/YYYY (API and display).
+const toUsDate = (value) => {
+  const [year, month, day] = (value || '').split('-');
+  return year && month && day ? `${month}/${day}/${year}` : '';
+};
+
+const formatDob = (dob) => toUsDate(toInputDate(dob)) || EMPTY;
+
+const EMPTY_DRAFT = { fullName: '', phoneNumber: '', address: '', dob: '', ssn: '', maritalStatus: '' };
+
 function InfoRow({ label, value }) {
   return (
     <div className="flex gap-[16px] items-center justify-between p-[16px] shrink-0 w-full">
       <p className="font-normal leading-[normal] text-[14px] text-[#444] whitespace-nowrap">{label}</p>
-      <p className="font-semibold leading-[normal] text-[14px] text-[#111] text-right">{value}</p>
+      <p className="font-semibold leading-[normal] text-[14px] text-[#111] text-right min-w-0 [word-break:break-word]">{value}</p>
     </div>
   );
 }
@@ -31,7 +50,7 @@ function InfoRow({ label, value }) {
 export default function ProfileView({ user, onUserUpdated, onLogout }) {
   const [pushEnabled, setPushEnabled] = useState(true);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ ssn: '', phoneNumber: '', maritalStatus: '' });
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -40,7 +59,14 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
   const initials = (user?.fullName || user?.email || 'User').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   const startEditing = () => {
-    setDraft({ ssn: '', phoneNumber: user?.phone || '', maritalStatus: user?.status?.toLowerCase() || '' });
+    setDraft({
+      fullName: user?.fullName || '',
+      phoneNumber: user?.phone || '',
+      address: user?.address || '',
+      dob: toInputDate(user?.dob),
+      ssn: '',
+      maritalStatus: user?.status?.toLowerCase() || '',
+    });
     setError('');
     setMessage('');
     setEditing(true);
@@ -49,6 +75,12 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
   const save = async (event) => {
     event.preventDefault();
     const changes = {};
+    const fullName = draft.fullName.trim();
+    if (!fullName) {
+      setError('Full name is required.');
+      return;
+    }
+    if (fullName !== (user?.fullName || '')) changes.fullName = fullName;
     const ssn = draft.ssn.replace(/[\s-]/g, '');
     if (ssn && !/^\d{9}$/.test(ssn)) {
       setError('Social Security Number must contain 9 digits.');
@@ -56,6 +88,8 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
     }
     if (ssn) changes.ssn = ssn;
     if (draft.phoneNumber.trim() !== (user?.phone || '')) changes.phoneNumber = draft.phoneNumber.trim();
+    if (draft.address.trim() !== (user?.address || '')) changes.address = draft.address.trim();
+    if (draft.dob && draft.dob !== toInputDate(user?.dob)) changes.dob = toUsDate(draft.dob);
     if (draft.maritalStatus !== (user?.status?.toLowerCase() || '')) changes.maritalStatus = draft.maritalStatus;
     if (!Object.keys(changes).length) {
       setError('');
@@ -67,7 +101,7 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
     setMessage('');
     try {
       onUserUpdated(await updateCustomerProfile(changes));
-      setDraft({ ssn: '', phoneNumber: '', maritalStatus: '' });
+      setDraft(EMPTY_DRAFT);
       setEditing(false);
       setMessage('Personal information saved.');
     } catch (err) {
@@ -152,13 +186,31 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
               <form onSubmit={save} className="flex w-full flex-col gap-[16px] rounded-[20px] border border-[#e8e8e8] bg-white p-[16px]">
                 <fieldset disabled={busy} className="flex min-w-0 flex-col gap-[16px] disabled:opacity-60">
                   <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
-                    <label htmlFor="profile-ssn">Social Security Number</label>
-                    <input id="profile-ssn" type="password" inputMode="numeric" autoComplete="off" aria-describedby="profile-ssn-hint" value={draft.ssn} onChange={(event) => setDraft({ ...draft, ssn: event.target.value })} placeholder={user?.ssn ? maskSsn(user.ssn) : 'Enter 9 digits'} className={inputClass} />
-                    <span id="profile-ssn-hint" className="text-[12px] text-[#6a6a6a]">Leave blank to keep your current SSN.</span>
+                    <label htmlFor="profile-name">Full Name</label>
+                    <input id="profile-name" type="text" required autoComplete="name" value={draft.fullName} onChange={(event) => setDraft({ ...draft, fullName: event.target.value })} placeholder="Full name" className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
+                    <label htmlFor="profile-email">Email</label>
+                    <input id="profile-email" type="email" readOnly aria-describedby="profile-email-hint" value={user?.email || ''} className={`${inputClass} bg-[#f5f5f5] text-[#6a6a6a]`} />
+                    <span id="profile-email-hint" className="text-[12px] text-[#6a6a6a]">Your login email cannot be changed.</span>
                   </div>
                   <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
                     <label htmlFor="profile-phone">Phone Number</label>
-                    <input id="profile-phone" type="tel" autoComplete="tel" value={draft.phoneNumber} onChange={(event) => setDraft({ ...draft, phoneNumber: event.target.value })} placeholder="e.g. +1 612 213 2314" className={inputClass} />
+                    <input id="profile-phone" type="tel" autoComplete="tel" aria-describedby="profile-phone-hint" value={draft.phoneNumber} onChange={(event) => setDraft({ ...draft, phoneNumber: event.target.value })} placeholder="(202) 555-0142" className={inputClass} />
+                    <span id="profile-phone-hint" className="text-[12px] text-[#6a6a6a]">A US number, or + and the country code.</span>
+                  </div>
+                  <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
+                    <label htmlFor="profile-address">Address</label>
+                    <input id="profile-address" type="text" autoComplete="street-address" value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} placeholder="Address" className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
+                    <label htmlFor="profile-dob">Date of Birth</label>
+                    <input id="profile-dob" type="date" autoComplete="bday" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={draft.dob} onChange={(event) => setDraft({ ...draft, dob: event.target.value })} className={inputClass} />
+                  </div>
+                  <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
+                    <label htmlFor="profile-ssn">Social Security Number</label>
+                    <input id="profile-ssn" type="password" inputMode="numeric" autoComplete="off" aria-describedby="profile-ssn-hint" value={draft.ssn} onChange={(event) => setDraft({ ...draft, ssn: event.target.value })} placeholder={user?.ssn ? maskSsn(user.ssn) : 'Enter 9 digits'} className={inputClass} />
+                    <span id="profile-ssn-hint" className="text-[12px] text-[#6a6a6a]">Leave blank to keep your current SSN.</span>
                   </div>
                   <div className="flex flex-col gap-[6px] text-[14px] text-[#444]">
                     <label htmlFor="profile-status">Filing Status</label>
@@ -170,15 +222,19 @@ export default function ProfileView({ user, onUserUpdated, onLogout }) {
                     </select>
                   </div>
                   <div className="flex justify-end gap-[12px]">
-                    <button type="button" onClick={() => { setEditing(false); setDraft({ ssn: '', phoneNumber: '', maritalStatus: '' }); setError(''); }} className="cursor-pointer rounded-full border border-[#dcdcdc] px-[16px] py-[10px] text-[14px]">Cancel</button>
+                    <button type="button" onClick={() => { setEditing(false); setDraft(EMPTY_DRAFT); setError(''); }} className="cursor-pointer rounded-full border border-[#dcdcdc] px-[16px] py-[10px] text-[14px]">Cancel</button>
                     <button type="submit" className="cursor-pointer rounded-full bg-[#0094c5] px-[16px] py-[10px] text-[14px] font-semibold text-white">Save changes</button>
                   </div>
                 </fieldset>
               </form>
             ) : (
               <div className="bg-white border border-[#e8e8e8] border-solid flex flex-col items-start overflow-clip rounded-[20px] shrink-0 w-full">
-                <InfoRow label="Social Security Number" value={maskSsn(user?.ssn)} />
+                <InfoRow label="Full Name" value={user?.fullName || EMPTY} />
+                <InfoRow label="Email" value={user?.email || EMPTY} />
                 <InfoRow label="Phone Number" value={formatPhone(user?.phone)} />
+                <InfoRow label="Address" value={user?.address || EMPTY} />
+                <InfoRow label="Date of Birth" value={formatDob(user?.dob)} />
+                <InfoRow label="Social Security Number" value={maskSsn(user?.ssn)} />
                 <InfoRow label="Filing Status" value={user?.status || EMPTY} />
               </div>
             )}

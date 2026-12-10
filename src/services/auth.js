@@ -164,6 +164,7 @@ function toCustomerProfile(user) {
     profilePicture: user.profilePicture,
     phone: user.phoneNumber,
     address: user.address,
+    dob: user.dob ?? user.dateOfBirth ?? null,
     ssn: user.ssnLast4 ? `***-**-${user.ssnLast4}` : null,
     status: capitalize(user.maritalStatus),
     accountCreatedDate: user.createdAt,
