@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Icon, Avatar, PageHeader, Toggle, Popover, Pagination, ListState, primaryButton } from './ui';
+import { Icon, Avatar, PageHeader, Toggle, Popover, Pagination, ListState, TextField, primaryButton } from './ui';
 import AddStaffModal from './AddStaffModal';
 import { formatDate } from './adminData';
-import { localDay } from './adminApiMappers';
+import { localDay, formatPhone } from './adminApiMappers';
+import { ApiError } from '../../services/api';
 import {
   listTeam,
   createTeamMember,
@@ -10,12 +11,14 @@ import {
   deactivateTeamMember,
   getNotificationPreferences,
   updateNotificationPreferences,
+  updateTeamMe,
 } from '../../services/team';
 import useApiQuery from '../../hooks/useApiQuery';
 
 const A = '/figma/admin';
 
 const TABS = [
+  { id: 'profile', label: 'My Profile', icon: `${A}/stat-user-check.svg` },
   { id: 'staff', label: 'Staff Accounts', icon: `${A}/user-gear.svg` },
   { id: 'notifications', label: 'Notifications', icon: `${A}/bell-20.svg` },
 ];
@@ -82,7 +85,11 @@ function StaffAccounts({ currentUserId, onNotify }) {
       onNotify(`${created.fullName} added. They can sign in with their email.`);
       setPage(1);
     } else {
-      await updateTeamMember(modal.member._id, { fullName: values.fullName, roleName: values.roleName });
+      await updateTeamMember(modal.member._id, {
+        fullName: values.fullName,
+        roleName: values.roleName,
+        ...(values.phoneNumber !== undefined ? { phoneNumber: values.phoneNumber } : {}),
+      });
       onNotify('Staff member updated');
     }
     setModal(null);
@@ -105,7 +112,7 @@ function StaffAccounts({ currentUserId, onNotify }) {
         <div className="min-w-[1060px]" role="table" aria-label="Staff accounts" aria-busy={loading}>
           <div role="row" className={`grid ${STAFF_COLUMNS}`}>
             <div role="columnheader" className={`${tableHeader} px-[10px]`}>staff</div>
-            <div role="columnheader" className={`${tableHeader} px-[10px]`}>mail</div>
+            <div role="columnheader" className={`${tableHeader} px-[10px]`}>contact</div>
             <div role="columnheader" className={`${tableHeader} px-[10px]`}>role</div>
             <div role="columnheader" className={`${tableHeader} pl-[14px] pr-[10px]`}>Date created</div>
             <div role="columnheader" className={tableHeader} />
@@ -114,7 +121,7 @@ function StaffAccounts({ currentUserId, onNotify }) {
             const isSelf = String(m._id) === String(currentUserId);
             const isAdminMember = m.role === 'admin';
             const items = [
-              { key: 'edit', label: 'Edit name & role name', onSelect: () => setModal({ mode: 'edit', member: { ...m, name: m.fullName } }) },
+              { key: 'edit', label: 'Edit details', onSelect: () => setModal({ mode: 'edit', member: { ...m, name: m.fullName } }) },
             ];
             // Admins and your own account can't be deactivated from here.
             if (!isSelf && !isAdminMember) {
@@ -132,7 +139,10 @@ function StaffAccounts({ currentUserId, onNotify }) {
                     {m.fullName}{isSelf ? ' (you)' : ''}
                   </p>
                 </div>
-                <div role="cell" className={`flex items-center min-w-0 px-[10px] ${cellText}`}><span className="truncate">{m.email}</span></div>
+                <div role="cell" className={`flex flex-col justify-center gap-[4px] min-w-0 px-[10px] ${cellText}`}>
+                  <span className="truncate">{m.email}</span>
+                  {m.phoneNumber && <span className="truncate font-normal text-[12px] text-[#6a6a6a]">{formatPhone(m.phoneNumber)}</span>}
+                </div>
                 <div role="cell" className={`flex gap-[6px] items-center px-[10px] ${cellText}`}>
                   {m.roleName}
                   {isAdminMember && <span className={`${STATUS_PILL} bg-[rgba(0,148,197,0.1)] text-[#0094c5]`}>Admin</span>}
@@ -173,6 +183,69 @@ function StaffAccounts({ currentUserId, onNotify }) {
         <AddStaffModal member={modal.mode === 'edit' ? modal.member : null} onClose={() => setModal(null)} onSubmit={save} />
       )}
     </div>
+  );
+}
+
+// My Profile: any team member edits their own name and phone number (PATCH /team/me).
+function MyProfile({ me, onMeUpdated, onNotify }) {
+  const [fullName, setFullName] = useState(me?.fullName || '');
+  const [phone, setPhone] = useState(formatPhone(me?.phoneNumber) || '');
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+
+  if (!me) return <ListState className="py-[30px] w-full lg:w-[600px] bg-white rounded-[20px]" loading />;
+
+  const savedPhone = formatPhone(me.phoneNumber) || '';
+  const changes = {};
+  if (fullName.trim() !== (me.fullName || '')) changes.fullName = fullName.trim();
+  if (phone.trim() !== savedPhone) changes.phoneNumber = phone.trim() || null;
+  const dirty = Object.keys(changes).length > 0;
+
+  const save = async (e) => {
+    e.preventDefault();
+    const next = {};
+    if (fullName.trim().length < 2) next.fullName = 'Enter your full name.';
+    if (phone.trim() && phone.replace(/\D/g, '').length < 10) next.phone = 'Enter a valid phone number, or leave it blank.';
+    setErrors(next);
+    if (Object.keys(next).length || !dirty) return;
+    setBusy(true);
+    try {
+      const updated = await updateTeamMe(changes);
+      onMeUpdated(updated);
+      setFullName(updated.fullName || '');
+      setPhone(formatPhone(updated.phoneNumber) || '');
+      onNotify('Profile updated');
+    } catch (err) {
+      const fieldErrors = {};
+      if (err instanceof ApiError) {
+        err.fieldErrors.forEach(({ path, message }) => {
+          if (path === 'body.phoneNumber') fieldErrors.phone = message;
+          if (path === 'body.fullName') fieldErrors.fullName = message;
+        });
+      }
+      setErrors(fieldErrors);
+      if (!Object.keys(fieldErrors).length) onNotify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fieldError = (name) => errors[name] && <p role="alert" className="-mt-[12px] text-[12px] font-medium text-[#ea0101]">{errors[name]}</p>;
+
+  return (
+    <form onSubmit={save} noValidate className="bg-white flex flex-col items-start rounded-[20px] w-full lg:w-[600px]">
+      <CardHeader title="My Profile" subtitle={`Signed in as ${me.email}`} />
+      <div className="flex flex-col gap-[20px] items-start pb-[16px] px-[16px] w-full">
+        <TextField id="me-name" label="Full name" value={fullName} onChange={setFullName} />
+        {fieldError('fullName')}
+        <TextField id="me-phone" label="Phone number (optional)" type="tel" value={phone} onChange={setPhone} placeholder="(612) 555-0142" />
+        {fieldError('phone')}
+        <p className="-mt-[10px] text-[12px] text-[#6a6a6a]">Shown to the clients you’re assigned to. Leave it blank to remove it.</p>
+        <button type="submit" disabled={busy || !dirty} className={`${primaryButton} self-end`}>
+          {busy ? 'Saving…' : 'Save changes'}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -231,7 +304,7 @@ function Notifications({ onNotify }) {
 
 // Settings (Nodes 87:3224, 87:3464, 87:3362)
 // Staff accounts are admin only; staff see their own notification preferences.
-export default function SettingsView({ isAdmin, currentUserId, onNotify }) {
+export default function SettingsView({ isAdmin, currentUserId, me, onMeUpdated, onNotify }) {
   const tabs = isAdmin ? TABS : TABS.filter((t) => t.id !== 'staff');
   const [tab, setTab] = useState(tabs[0].id);
 
@@ -258,6 +331,7 @@ export default function SettingsView({ isAdmin, currentUserId, onNotify }) {
           })}
         </div>
 
+        {tab === 'profile' && <MyProfile key={me?._id || 'loading'} me={me} onMeUpdated={onMeUpdated} onNotify={onNotify} />}
         {tab === 'staff' && isAdmin && <StaffAccounts currentUserId={currentUserId} onNotify={onNotify} />}
         {tab === 'notifications' && <Notifications onNotify={onNotify} />}
       </div>

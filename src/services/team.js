@@ -69,11 +69,15 @@ export const getNotificationPreferences = async () => (await get('/team/me/notif
 export const updateNotificationPreferences = async (changes) =>
   (await patch('/team/me/notification-preferences', changes)).data;
 
-// Admin only. Always creates a staff-level member; `roleName` is a display label.
-export const createTeamMember = async ({ fullName, email, roleName }) =>
-  (await post('/team', { fullName, email, roleName })).data;
+// The signed-in member's own profile: any of { fullName, phoneNumber } (null removes the number).
+export const updateTeamMe = async (changes) => (await patch('/team/me', changes)).data;
 
-// Admin only. Any of { fullName, roleName, isActive }. Deactivating signs the member out
+// Admin only. Always creates a staff-level member; `roleName` is a display label.
+// `phoneNumber` is optional (contact info only, never a login).
+export const createTeamMember = async ({ fullName, email, roleName, phoneNumber }) =>
+  (await post('/team', { fullName, email, roleName, ...(phoneNumber ? { phoneNumber } : {}) })).data;
+
+// Admin only. Any of { fullName, roleName, phoneNumber, isActive }; phoneNumber null removes it. Deactivating signs the member out
 // everywhere and removes them from every customer they were assigned to.
 export const updateTeamMember = async (id, changes) => (await patch(`/team/${encodeURIComponent(id)}`, changes)).data;
 

@@ -203,7 +203,7 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
         {route.view === 'activity' && <ActivityLogView isAdmin={isAdmin} />}
 
         {route.view === 'settings' && (
-          <SettingsView isAdmin={isAdmin} currentUserId={userId} onNotify={notify} />
+          <SettingsView isAdmin={isAdmin} currentUserId={userId} me={me} onMeUpdated={setMe} onNotify={notify} />
         )}
       </main>
 

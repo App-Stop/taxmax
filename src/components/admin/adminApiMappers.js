@@ -50,7 +50,7 @@ export const relativeTime = (iso) => {
 };
 
 // E.164 US numbers read as +1 (555) 123-4567; anything else is shown as stored.
-const formatPhone = (e164) => {
+export const formatPhone = (e164) => {
   const us = e164?.match(/^\+1(\d{3})(\d{3})(\d{4})$/);
   return us ? `+1 (${us[1]}) ${us[2]}-${us[3]}` : e164 || null;
 };
