@@ -69,6 +69,11 @@ export function sendTyping(customerId, isTyping) {
   if (socket?.connected) socket.emit('chat:typing', { customerId, isTyping });
 }
 
+// Team only: typing in a support thread (the visitor sees "TaxMax Representative").
+export function sendSupportTyping(conversationId, isTyping) {
+  if (socket?.connected) socket.emit('support:typing', { conversationId, isTyping });
+}
+
 // On sign-out.
 export function disconnectChat() {
   socket?.disconnect();

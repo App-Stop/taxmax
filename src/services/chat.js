@@ -52,14 +52,10 @@ export const listMessages = (customerId, { before, after, limit }) =>
 
 export const markConversationRead = (customerId) => call(`${thread(customerId)}/read`, { method: 'POST' });
 
-// Uploads files straight to storage and returns [{ key, fileName }] for sendMessage.
-export async function uploadAttachments(customerId, files) {
-  const { data } = await call(`${thread(customerId)}/attachments/upload-urls`, {
-    method: 'POST',
-    body: { files: files.map((file) => ({ contentType: file.type, size: file.size, fileName: file.name })) },
-  });
+// Sends each file to the presigned POST the API handed out (`targets[i]` for `files[i]`).
+export async function postToStorage(targets, files) {
   await Promise.all(
-    data.files.map(async (target, i) => {
+    targets.map(async (target, i) => {
       const form = new FormData();
       Object.entries(target.fields).forEach(([name, value]) => form.append(name, value));
       form.append('file', files[i]); // must be the last part
@@ -72,7 +68,15 @@ export async function uploadAttachments(customerId, files) {
       if (!response.ok) throw new ApiError(UPLOAD_FAILED, { status: response.status });
     }),
   );
-  return data.files.map((target) => ({ key: target.key, fileName: target.fileName }));
+  return targets.map((target) => ({ key: target.key, fileName: target.fileName }));
+}
+
+export const uploadRequest = (files) => ({ files: files.map((file) => ({ contentType: file.type, size: file.size, fileName: file.name })) });
+
+// Uploads files straight to storage and returns [{ key, fileName }] for sendMessage.
+export async function uploadAttachments(customerId, files) {
+  const { data } = await call(`${thread(customerId)}/attachments/upload-urls`, { method: 'POST', body: uploadRequest(files) });
+  return postToStorage(data.files, files);
 }
 
 // `clientMessageId` makes retries safe: sending the same id twice stores the message once.

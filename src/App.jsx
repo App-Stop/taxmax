@@ -12,6 +12,7 @@ import Testimonials from './components/Testimonials';
 import FAQ from './components/FAQ';
 import ContactForm from './components/ContactForm';
 import Footer from './components/Footer';
+import SupportWidget from './components/support/SupportWidget';
 
 import DocumentUploadFlow from './components/upload/DocumentUploadFlow';
 import ClientDashboard from './components/dashboard/ClientDashboard';
@@ -214,6 +215,9 @@ export default function App() {
 
       {/* Document Upload Flow (Figma Screens 67:407, 67:496, 67:530, 67:605, 67:648, 67:775) */}
       {uploadFlow}
+
+      {/* Website support chat: open to everyone, signed in or not */}
+      <SupportWidget hidden={isUploadOpen} />
     </div>
   );
 }

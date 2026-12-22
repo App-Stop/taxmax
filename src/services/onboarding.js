@@ -69,6 +69,9 @@ export async function submitDetails(details) {
       ssn: details.ssn.trim(),
       dob: toApiDate(details.dob),
       maritalStatus: details.maritalStatus,
+      // Required by the API; the sign-up form doesn't ask, so it defaults to "No"
+      // (editable later in the profile).
+      hasDependents: details.hasDependents || 'No',
     });
     return data;
   } catch (err) {

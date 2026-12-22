@@ -8,6 +8,7 @@ import DocumentReviewView from './DocumentReviewView';
 import ClientsDirectoryView from './ClientsDirectoryView';
 import ClientDetailView from './ClientDetailView';
 import MessagesView from './MessagesView';
+import SupportView from './SupportView';
 import CampaignsView from './CampaignsView';
 import ActivityLogView from './ActivityLogView';
 import SettingsView from './SettingsView';
@@ -15,6 +16,7 @@ import { Toast } from './ui';
 import { statusById } from './adminData';
 import { getTeamMe } from '../../services/team';
 import useChatUnread from '../../hooks/useChatUnread';
+import useSupportUnread from '../../hooks/useSupportUnread';
 
 // `cursors`: see cursorPages.js. The queue's `range` is in days.
 const DEFAULT_QUEUE_FILTERS = { status: 'all', range: 30, query: '', page: 1, cursors: [null], sortDir: null };
@@ -47,6 +49,7 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   const unread = useChatUnread();
+  const supportUnread = useSupportUnread();
 
   useEffect(() => {
     let active = true;
@@ -107,7 +110,7 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
     >
       <AdminSidebar
         active={navFor(route)}
-        badges={{ messages: unread.unreadMessages }}
+        badges={{ messages: unread.unreadMessages, support: supportUnread.unreadMessages }}
         onSelect={(id) => go({ view: id })}
         collapsed={collapsed}
         onToggleCollapsed={() => setCollapsed((c) => !c)}
@@ -116,7 +119,7 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
         onBackToHome={onBackToHome}
       />
 
-      <main className={`flex flex-1 flex-col min-w-0 px-[16px] lg:px-[20px] py-[20px] ${route.view === 'messages' ? 'lg:h-[var(--vh)]' : ''}`}>
+      <main className={`flex flex-1 flex-col min-w-0 px-[16px] lg:px-[20px] py-[20px] ${route.view === 'messages' || route.view === 'support' ? 'lg:h-[var(--vh)]' : ''}`}>
         {showTopBar && (
           <div className="mb-[30px] shrink-0">
             <AdminTopBar
@@ -184,6 +187,10 @@ export default function AdminDashboard({ user, onLogout, onBackToHome }) {
 
         {route.view === 'messages' && (
           <MessagesView viewer={viewer} activeClient={activeChat} onSelect={setActiveChat} onOpenClient={openClient} />
+        )}
+
+        {route.view === 'support' && (
+          <SupportView viewer={viewer} isAdmin={isAdmin} onOpenClient={openClient} onNotify={notify} />
         )}
 
         {route.view === 'campaigns' && (

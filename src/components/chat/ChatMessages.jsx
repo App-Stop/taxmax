@@ -129,9 +129,13 @@ function OwnActions({ message, thread, onError }) {
   );
 }
 
+// Which messages sit on the team's side. Customer chat: everyone but the customer. A thread
+// may supply its own rule (support chat: everyone but the visitor).
+const isTeamSide = (thread, message) => (thread.isTeamMessage ? thread.isTeamMessage(message) : message.sender?.type !== 'customer');
+
 function Message({ message, thread, viewerIsTeam, showSender }) {
   const [actionError, setActionError] = useState('');
-  const teamSide = message.sender?.type !== 'customer';
+  const teamSide = isTeamSide(thread, message);
   const onRight = viewerIsTeam ? teamSide : !teamSide;
   const mine = thread.isMine(message);
   const deleted = message.isDeleted;
@@ -168,7 +172,7 @@ function Message({ message, thread, viewerIsTeam, showSender }) {
         <span>{timeOf(message.createdAt)}</span>
         {message.isEdited && !deleted && <span>· Edited</span>}
         {receipt && <span>· {receipt}</span>}
-        {mine && !deleted && message._id && <OwnActions message={message} thread={thread} onError={setActionError} />}
+        {mine && !deleted && message._id && thread.edit && <OwnActions message={message} thread={thread} onError={setActionError} />}
       </div>
       {message.pending === 'failed' && (
         <p role="alert" className="flex flex-wrap gap-[10px] items-center text-[12px] text-[#ea0101]">
@@ -241,7 +245,7 @@ export default function ChatMessages({ thread, viewerIsTeam, className = '', inn
           const newDay = !prev || dayOf(prev.createdAt) !== dayOf(message.createdAt);
           // Name the sender when the other side has several people, and on a new run of messages.
           const showSender =
-            message.sender?.type !== 'customer' &&
+            isTeamSide(thread, message) &&
             !thread.isMine(message) &&
             (!prev || newDay || String(prev.sender?._id) !== String(message.sender?._id));
           return (

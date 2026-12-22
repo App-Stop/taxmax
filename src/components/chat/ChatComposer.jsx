@@ -8,6 +8,12 @@ const VARIANTS = {
     form: 'flex flex-col gap-[10px] items-end justify-center p-[16px] shrink-0 w-full',
     field: 'backdrop-blur-[10px] bg-white border border-[#e8e8e8] focus-within:border-[#0094c5] transition-colors flex flex-[1_0_0] gap-[12px] min-h-[46px] items-center min-w-px px-[16px] py-[2px] rounded-[100px]',
   },
+  widget: {
+    paperclip: '/figma/admin/paperclip.svg',
+    send: '/figma/admin/paper-plane-white.svg',
+    form: 'flex flex-col gap-[8px] items-stretch p-[12px] border-t border-[#e8e8e8] shrink-0 w-full',
+    field: 'bg-white border border-[#dcdcdc] focus-within:border-[#0094c5] transition-colors flex flex-[1_0_0] gap-[10px] min-h-[44px] items-center min-w-px px-[14px] rounded-[100px]',
+  },
   customer: {
     paperclip: '/figma/dashboard/paperclip.svg',
     send: '/figma/dashboard/paper-plane.svg',
@@ -18,7 +24,7 @@ const VARIANTS = {
 
 // Message input with attachments. `onSend(text, files)`; `children` sit above the input
 // (quick replies). While `blockedReason` is set nothing can be sent.
-export default function ChatComposer({ variant = 'admin', onSend, onTyping, blockedReason, inputRef, draft, onDraftChange, children }) {
+export default function ChatComposer({ variant = 'admin', onSend, onTyping, blockedReason, inputRef, draft, onDraftChange, maxAttachments = MAX_ATTACHMENTS, placeholder = 'Type message...', children }) {
   const v = VARIANTS[variant];
   const [ownDraft, setOwnDraft] = useState('');
   const [files, setFiles] = useState([]);
@@ -49,8 +55,8 @@ export default function ChatComposer({ variant = 'admin', onSend, onTyping, bloc
   const addFiles = (picked) => {
     const problems = picked.map(attachmentProblem).filter(Boolean);
     const ok = picked.filter((file) => !attachmentProblem(file));
-    const room = MAX_ATTACHMENTS - files.length;
-    if (ok.length > room) problems.push(`A message can have at most ${MAX_ATTACHMENTS} attachments.`);
+    const room = maxAttachments - files.length;
+    if (ok.length > room) problems.push(`A message can have at most ${maxAttachments} attachments.`);
     setFiles((list) => [...list, ...ok.slice(0, Math.max(room, 0))]);
     setProblem(problems.join(' '));
   };
@@ -99,7 +105,7 @@ export default function ChatComposer({ variant = 'admin', onSend, onTyping, bloc
             onBlur={stopTyping}
             maxLength={MAX_MESSAGE_LENGTH}
             disabled={Boolean(blockedReason)}
-            placeholder="Type message..."
+            placeholder={placeholder}
             aria-label="Message"
             className="flex-[1_0_0] min-w-px bg-transparent outline-none font-normal leading-[normal] text-[14px] text-[#111] placeholder:text-[#848484] disabled:cursor-not-allowed"
           />
@@ -117,7 +123,7 @@ export default function ChatComposer({ variant = 'admin', onSend, onTyping, bloc
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            disabled={Boolean(blockedReason) || files.length >= MAX_ATTACHMENTS}
+            disabled={Boolean(blockedReason) || files.length >= maxAttachments}
             aria-label="Attach files"
             className="shrink-0 cursor-pointer opacity-90 hover:opacity-100 disabled:opacity-40 disabled:cursor-not-allowed"
           >

@@ -8,6 +8,7 @@ export const ADMIN_NAV = [
   { id: 'queue', label: 'Submission queue', icon: `${A}/nav-queue.svg`, activeIcon: `${A}/nav-queue-active.svg` },
   { id: 'clients', label: 'Clients directory', icon: `${A}/nav-clients.svg`, activeIcon: `${A}/nav-clients-active.svg` },
   { id: 'messages', label: 'Messages', icon: `${A}/nav-messages.svg`, activeIcon: `${A}/nav-messages-active.svg` },
+  { id: 'support', label: 'Website support', icon: `${A}/nav-messages.svg`, activeIcon: `${A}/nav-messages-active.svg` },
   { id: 'campaigns', label: 'Campaigns', icon: `${A}/nav-campaigns.svg`, activeIcon: `${A}/nav-campaigns-active.svg` },
   { id: 'activity', label: 'Activity log', icon: `${A}/nav-activity.svg`, activeIcon: `${A}/nav-activity-active.svg` },
   { id: 'settings', label: 'Settings', icon: `${A}/nav-settings.svg`, activeIcon: `${A}/nav-settings-active.svg` },
